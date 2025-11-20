@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <title>Padelturnering – Live Oppsett</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 30px;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-bottom: 30px;
+        }
+        th, td {
+            border: 1px solid #999;
+            padding: 8px;
+            text-align: center;
+        }
+        th {
+            background: #eee;
+        }
+        .input-area {
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>Padel – Lag og Resultater</h2>
+
+<div class="input-area">
+    <h3>Legg inn lag (8 lag)</h3>
+    <div id="teamInputs"></div>
+    <button onclick="generateSchedule()">Lag turneringsoppsett</button>
+</div>
+
+<h3>Kampoppsett</h3>
+<div id="schedule"></div>
+
+<h3>Tabell</h3>
+<div id="standings"></div>
+
+<script>
+const defaultSchedule = [
+    ["12:00","12:20","Bane 1"], ["12:00","12:20","Bane 2"], ["12:00","12:20","Bane 3"],
+    ["12:20","12:40","Bane 1"], ["12:20","12:40","Bane 2"], ["12:20","12:40","Bane 3"],
+    ["12:40","13:00","Bane 1"], ["12:40","13:00","Bane 2"], ["12:40","13:00","Bane 3"],
+    ["13:00","13:20","Bane 1"], ["13:00","13:20","Bane 2"], ["13:00","13:20","Bane 3"],
+    ["13:20","13:40","Bane 1"], ["13:20","13:40","Bane 2"], ["13:20","13:40","Bane 3"],
+    ["13:40","14:00","Bane 1"], ["13:40","14:00","Bane 2"], ["13:40","14:00","Bane 3"],
+    ["14:00","14:20","Bane 1"], ["14:00","14:20","Bane 2"],
+    ["14:20","14:40","Bane 1"], ["14:20","14:40","Bane 2"],
+    ["14:40","15:00","Bane 1"], ["14:40","15:00","Bane 2"],
+    ["15:00","15:20","Bane 1"], ["15:00","15:20","Bane 2"],
+    ["15:20","15:40","Bane 1"], ["15:20","15:40","Bane 2"],
+    ["15:40","16:00","Bane 1"], ["15:40","16:00","Bane 2"]
+];
+
+function generateTeamInputs() {
+    let html = "";
+    for (let i = 1; i <= 8; i++) {
+        html += `Lag ${i}: <input id="team${i}"><br>`;
+    }
+    document.getElementById("teamInputs").innerHTML = html;
+}
+generateTeamInputs();
+
+function roundRobin(teams) {
+    const n = teams.length;
+    const rounds = [];
+    let arr = [...teams];
+    for (let r = 0; r < n - 1; r++) {
+        let round = [];
+        for (let i = 0; i < n / 2; i++) {
+            round.push([arr[i], arr[n - 1 - i]]);
+        }
+        rounds.push(round);
+        arr = [arr[0], arr[n - 1], ...arr.slice(1, n - 1)];
+    }
+    return rounds;
+}
+
+let globalMatches = [];
+
+function generateSchedule() {
+    let teams = [];
+    for (let i = 1; i <= 8; i++) {
+        let name = document.getElementById("team" + i).value.trim();
+        teams.push(name === "" ? "Lag " + i : name);
+    }
+
+    const rr = roundRobin(teams);
+    let matches = [];
+    rr.forEach((round) => round.forEach(match => matches.push(match)));
+
+    globalMatches = matches.map((m, i) => ({
+        A: m[0],
+        B: m[1],
+        scoreA: "",
+        scoreB: "",
+        slot: defaultSchedule[i]
+    }));
+
+    drawSchedule();
+    drawStandings();
+}
+
+function updateScore(idx) {
+    globalMatches[idx].scoreA = document.getElementById("sA" + idx).value;
+    globalMatches[idx].scoreB = document.getElementById("sB" + idx).value;
+    drawStandings();
+}
+
+function drawSchedule() {
+    let html = "<table><tr><th>Start</th><th>Slutt</th><th>Bane</th><th>Lag A</th><th>Lag B</th><th>Resultat</th></tr>";
+    globalMatches.forEach((m, i) => {
+        html += `
+        <tr>
+            <td>${m.slot[0]}</td>
+            <td>${m.slot[1]}</td>
+            <td>${m.slot[2]}</td>
+            <td>${m.A}</td>
+            <td>${m.B}</td>
+            <td>
+                <input id="sA${i}" value="${m.scoreA}" onchange="updateScore(${i})" size="2"> -
+                <input id="sB${i}" value="${m.scoreB}" onchange="updateScore(${i})" size="2">
+            </td>
+        </tr>`;
+    });
+    html += "</table>";
+    document.getElementById("schedule").innerHTML = html;
+}
+
+function drawStandings() {
+    let standings = {};
+
+    globalMatches.forEach(m => {
+        if (!(m.A in standings)) standings[m.A] = {p:0, sc:0};
+        if (!(m.B in standings)) standings[m.B] = {p:0, sc:0};
+
+        if (m.scoreA === "" || m.scoreB === "") return;
+
+        const a = parseInt(m.scoreA), b = parseInt(m.scoreB);
+        standings[m.A].sc += a;
+        standings[m.B].sc += b;
+        if (a > b) standings[m.A].p += 3;
+        else if (b > a) standings[m.B].p += 3;
+        else { standings[m.A].p++; standings[m.B].p++; }
+    });
+
+    let arr = Object.entries(standings)
+        .map(([team, data]) => ({team, ...data}))
+        .sort((a,b) => b.p - a.p || b.sc - a.sc);
+
+    let html = "<table><tr><th>Lag</th><th>Poeng</th><th>Score totalt</th></tr>";
+    arr.forEach(r => {
+        html += `<tr><td>${r.team}</td><td>${r.p}</td><td>${r.sc}</td></tr>`;
+    });
+    html += "</table>";
+
+    document.getElementById("standings").innerHTML = html;
+}
+</script>
+
+</body>
+</html>
